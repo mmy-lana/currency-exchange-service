@@ -144,10 +144,12 @@ currency-exchange-service/
   - Ingestion APIs (/internal/v1/*) secured via SHA-256 HMAC signature verification with timing-safe comparison (X-Signature header).
   - Public consumption APIs leverage transient IP-based rate limiting.
 - Rate Limiting Engine:
-  - Token-bucket algorithm executed directly inside Redis using async Lua scripts.
-  - Limit: 60 requests/minute per IP address for standard conversion; 10 requests/minute for deep historical timeseries querying.
+  - Fixed-window keys in Redis (`ratelimit:{client_ip}:{path}`, `INCR` + `EXPIRE`) in the `rate_limit_middleware` — the earlier "Lua token bucket" description was aspirational; the running code is the fixed window.
+  - Limit: 60 requests/minute for standard conversion; 10 requests/minute for the historical timeseries; Redis outage fails open with a warning (deliberate availability trade-off).
+  - **Identity (SEC-03):** the key is the direct socket peer unless that peer is in `TRUSTED_PROXIES` (run uvicorn with `--no-proxy-headers` — its default proxy handling rewrites `request.client.host` from `X-Forwarded-For` for loopback peers, which would let a local proxy/direct caller pick its own bucket; the Dockerfile CMD now passes the flag) (comma-separated IPs/CIDRs). Forwarded headers from an untrusted peer are ignored; from a trusted peer `CF-Connecting-IP` is used first, else the `X-Forwarded-For` chain is walked right-to-left skipping trusted hops. Header values are still validated as IP literals. *Deployment note:* a real proxy/CDN setup must set `TRUSTED_PROXIES` to the proxy egress ranges, otherwise all clients share one bucket.
 - CORS Architecture:
-  - Production whitelist constrained via exact origin configuration and allow_origin_regex for preview deployments.
+  - Production whitelist constrained via exact origin configuration and allow_origin_regex for Vercel preview deployments (`^https://.*\.vercel\.app$` — broad by design; narrow it if the preview pattern is not needed).
+  - `allow_credentials` is **off** by default (`CORS_ALLOW_CREDENTIALS`); nothing here authenticates with cookies, so credentialed cross-origin reads would only widen what a foreign origin can do (SEC-04).
   - Allowed Headers: Content-Type, Authorization, X-Requested-With, X-Client-Timestamp.
   - Exposed Headers explicitly wired in FastAPI CORSMiddleware(expose_headers=["X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset"]).
 - Error Boundaries:

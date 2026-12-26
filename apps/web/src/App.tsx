@@ -10,8 +10,8 @@ import { Badge } from './components/ui/Badge';
 import { CurrencySelector } from './components/ui/CurrencySelector';
 import { SkeletonLoader } from './components/ui/SkeletonLoader';
 import { InteractiveChart } from './components/charts/InteractiveChart';
-import { PlatformGuide, hasSeenPlatformGuide, markPlatformGuideSeen } from './components/guide/PlatformGuide';
-import { formatExactAmount, formatRate, formatRelativeAge } from './lib/formatters';
+import { PlatformGuide } from './components/guide/PlatformGuide';
+import { formatClock, formatExactAmount, formatRate } from './lib/formatters';
 
 const METADATA_CATALOG: Record<string, CurrencyMetadata> = {
   USD: { code: 'USD', name: 'US Dollar', symbol: '$', flagCode: 'US', decimalPlaces: 2 },
@@ -37,7 +37,7 @@ interface ErrorAlertProps {
 
 const ErrorAlert: React.FC<ErrorAlertProps> = ({ title, description, onRetry }) => (
   <div
-    className="p-4 rounded-lg bg-[var(--color-fintech-surface)] border border-[var(--color-emerald-primary)] shadow-[0_0_15px_var(--color-emerald-glow)] flex flex-col gap-2"
+    className="p-4 rounded-lg bg-[var(--color-fintech-surface)] border border-[var(--color-fintech-border-bright)] flex flex-col gap-2"
     role="alert"
   >
     <div className="flex items-center gap-2">
@@ -59,6 +59,7 @@ export default function App() {
     conversionResult,
     isLoading: isConverting,
     errorMessage: conversionError,
+    conversionMeta,
     lastUpdated,
     setFromCurrency,
     setToCurrency,
@@ -71,22 +72,9 @@ export default function App() {
   const [historicalRetryNonce, setHistoricalRetryNonce] = useState(0);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [nowTick, setNowTick] = useState(Date.now());
   const copyResetHandle = useRef<number | null>(null);
 
   useExchangeRate();
-
-  useEffect(() => {
-    if (!hasSeenPlatformGuide()) {
-      setIsGuideOpen(true);
-      markPlatformGuideSeen();
-    }
-  }, []);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNowTick(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -139,31 +127,34 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[var(--color-fintech-base)] text-[var(--color-fintech-text-primary)] font-sans antialiased">
       <header className="border-b border-[var(--color-fintech-border)] bg-[var(--color-fintech-surface)]">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-16 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-8 h-8 shrink-0 rounded-lg bg-[var(--color-emerald-muted)] border border-[var(--color-emerald-primary)] flex items-center justify-center">
               <span className="text-[var(--color-emerald-accent)] font-mono font-bold text-sm">$</span>
             </div>
             <div className="min-w-0">
-              <h1 className="text-base font-semibold tracking-tight text-[var(--color-fintech-text-primary)] truncate">
+              <h1 className="text-[15px] font-semibold leading-tight tracking-tight text-[var(--color-fintech-text-primary)] sm:text-base">
                 FinTech FX Exchange
               </h1>
               <p
-                className="text-xs font-mono text-[var(--color-fintech-text-secondary)] hidden sm:block"
-                title="USD Triangular Anchor: cross-rates resolve through the USD base in a single hop, without multi-hop vendor calls."
+                className="text-xs text-[var(--color-fintech-text-secondary)] hidden sm:block"
+                title="Cross rates are computed through a USD anchor."
               >
-                Sub-millisecond Cross-Rate Engine
+                Exchange rates for 11 currencies
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <Badge
-              variant="success"
-              className="hidden sm:inline-flex"
-              title="Banker's Quantization: every rate is an exact decimal under ISO-4217 minor-unit bounds, rounded half-to-even."
-            >
-              System Operational
-            </Badge>
+            {/* Wrapped so the service badge is really hidden on phones: the Badge's
+                own inline-flex out-ranks a `hidden` utility passed into it. */}
+            <span className="hidden sm:inline-flex">
+              <Badge
+                variant={conversionError || historicalError ? 'danger' : 'success'}
+                title="Reflects the most recent request to the rate service."
+              >
+                {conversionError || historicalError ? 'Rate service issue' : 'Rate service online'}
+              </Badge>
+            </span>
             <Button type="button" variant="secondary" onClick={() => setIsGuideOpen(true)} className="px-3">
               Platform Guide
             </Button>
@@ -176,26 +167,30 @@ export default function App() {
           <div className="lg:col-span-5 flex flex-col gap-6">
             <Card glow className="flex flex-col gap-5">
               <div className="flex items-center justify-between border-b border-[var(--color-fintech-border)] pb-3">
-                <h2 className="text-sm font-mono uppercase tracking-wider text-[var(--color-fintech-text-secondary)]">
-                  Live Currency Converter
-                </h2>
+                <h2 className="text-sm font-semibold text-[var(--color-fintech-text-primary)]">Currency converter</h2>
                 {isConverting ? (
-                  <Badge variant="warning">Syncing Fresh Tick</Badge>
+                  <Badge variant="warning">Updating rate…</Badge>
                 ) : conversionError ? (
                   <Badge
                     variant="danger"
-                    title="Degraded / Offline Mirror: serving from local immutable history and cached ticks."
+                    title="The last rate request failed; the figures shown may be stale."
                   >
-                    Degraded / Offline Mirror
+                    Rates unavailable
                   </Badge>
-                ) : (
+                ) : conversionMeta ? (
                   <Badge
-                    variant="success"
-                    title="Edge Cached (Sub-millisecond): served from the 120-second Redis tick cache."
+                    variant={conversionMeta.cached ? 'neutral' : 'success'}
+                    title={
+                      conversionMeta.cached
+                        ? `Served from the service's ${conversionMeta.cacheTtlSeconds}-second rate cache; the quote can be up to ${conversionMeta.cacheTtlSeconds} s old.`
+                        : 'Fetched from the rate service for this request.'
+                    }
                   >
-                    Edge Cached (Sub-millisecond)
+                    {conversionMeta.cached
+                      ? `Cached quote · up to ${conversionMeta.cacheTtlSeconds} s old`
+                      : 'Fresh quote'}
                   </Badge>
-                )}
+                ) : null}
               </div>
 
               <div className="flex flex-col gap-4">
@@ -257,14 +252,24 @@ export default function App() {
                   />
                 )}
 
-                <div className="mt-2 p-4 rounded-lg bg-[var(--color-fintech-surface)] border border-[var(--color-fintech-border)] flex flex-col gap-2">
+                <div
+                  className="mt-2 p-4 rounded-lg bg-[var(--color-fintech-surface)] border border-[var(--color-fintech-border)] flex flex-col gap-2"
+                  aria-live="polite"
+                  aria-atomic="false"
+                >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-mono uppercase tracking-wider text-[var(--color-fintech-text-muted)]">
-                      Estimated Conversion
+                    <span className="text-xs font-medium text-[var(--color-fintech-text-secondary)]">
+                      Converted amount
                     </span>
                     {conversionResult && !isConverting && (
-                      <span className="text-xs font-mono text-[var(--color-fintech-text-secondary)]">
-                        {formatRelativeAge(conversionResult.timestamp, nowTick)}
+                      <span
+                        className="text-xs text-[var(--color-fintech-text-muted)]"
+                        title="Quote age comes from the rate service cache; the checked time is when this page received the rate."
+                      >
+                        {conversionMeta?.cached
+                          ? `From cache (up to ${conversionMeta.cacheTtlSeconds} s old)`
+                          : 'Freshly fetched'}{' '}
+                        · checked {formatClock(conversionResult.timestamp)}
                       </span>
                     )}
                   </div>
@@ -316,15 +321,17 @@ export default function App() {
             <Card className="flex flex-col gap-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--color-fintech-border)] pb-3">
                 <div>
-                  <h2 className="text-sm font-mono uppercase tracking-wider text-[var(--color-fintech-text-secondary)]">
-                    Historical Analytics
-                  </h2>
-                  <div className="text-lg font-mono font-semibold text-[var(--color-fintech-text-primary)]">
+                  <h2 className="text-sm font-semibold text-[var(--color-fintech-text-primary)]">Historical rates</h2>
+                  <div className="mt-0.5 text-lg font-semibold tracking-tight text-[var(--color-fintech-text-primary)]">
                     {fromCurrency} / {toCurrency}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 p-1 bg-[var(--color-fintech-surface)] rounded-lg border border-[var(--color-fintech-border)]">
+                <div
+                  className="flex items-center gap-1.5 p-1 bg-[var(--color-fintech-surface)] rounded-lg border border-[var(--color-fintech-border)]"
+                  role="group"
+                  aria-label="Chart range"
+                >
                   {TIME_RANGES.map((r) => (
                     <button
                       key={r}
@@ -363,26 +370,26 @@ export default function App() {
                 <div className="flex flex-col gap-4">
                   <div className="grid grid-cols-3 gap-3">
                     <div className="p-3 bg-[var(--color-fintech-surface)] border border-[var(--color-fintech-border)] rounded-lg">
-                      <div className="text-xs font-mono text-[var(--color-fintech-text-muted)]">LOW</div>
-                      <div className="text-xs sm:text-base font-mono font-semibold text-[var(--color-fintech-text-primary)] truncate min-w-0">
+                      <div className="text-xs text-[var(--color-fintech-text-secondary)]">Low</div>
+                      <div className="text-sm sm:text-base font-mono font-semibold tabular-nums text-[var(--color-fintech-text-primary)]">
                         {historicalData.minRate.toFixed(4)}
                       </div>
                     </div>
                     <div className="p-3 bg-[var(--color-fintech-surface)] border border-[var(--color-fintech-border)] rounded-lg">
-                      <div className="text-xs font-mono text-[var(--color-fintech-text-muted)]">AVERAGE</div>
-                      <div className="text-xs sm:text-base font-mono font-semibold text-[var(--color-fintech-text-primary)] truncate min-w-0">
+                      <div className="text-xs text-[var(--color-fintech-text-secondary)]">Average</div>
+                      <div className="text-sm sm:text-base font-mono font-semibold tabular-nums text-[var(--color-fintech-text-primary)]">
                         {historicalData.averageRate.toFixed(4)}
                       </div>
                     </div>
                     <div className="p-3 bg-[var(--color-fintech-surface)] border border-[var(--color-fintech-border)] rounded-lg">
-                      <div className="text-xs font-mono text-[var(--color-fintech-text-muted)]">HIGH</div>
-                      <div className="text-xs sm:text-base font-mono font-semibold text-[var(--color-emerald-accent)] truncate min-w-0">
+                      <div className="text-xs text-[var(--color-fintech-text-secondary)]">High</div>
+                      <div className="text-sm sm:text-base font-mono font-semibold tabular-nums text-[var(--color-emerald-accent)]">
                         {historicalData.maxRate.toFixed(4)}
                       </div>
                     </div>
                   </div>
 
-                  <InteractiveChart points={historicalData.points} height={280} />
+                  <InteractiveChart points={historicalData.points} height={280} description={`${fromCurrency}/${toCurrency} exchange rate over ${selectedRange}`} />
                 </div>
               ) : null}
             </Card>

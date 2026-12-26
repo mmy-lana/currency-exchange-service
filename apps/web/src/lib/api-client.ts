@@ -1,5 +1,11 @@
 import { ApiResponse } from '@currency-exchange/shared-types';
 
+export interface ResponseMeta {
+  timestamp: string;
+  cached: boolean;
+  cacheTtlSeconds?: number;
+}
+
 /**
  * Same-origin transport contract: when VITE_API_URL is unset, requests use
  * relative paths so the Vite dev proxy (or the production edge) terminates
@@ -18,10 +24,24 @@ export class TimeoutError extends Error {
   }
 }
 
+/** Fetched payload plus the service's freshness metadata (cache hit / TTL). */
+export interface FetchedEnvelope<T> {
+  data: T;
+  meta: ResponseMeta | null;
+}
+
 export async function fetchJson<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
+  const envelope = await fetchJsonEnvelope<T>(path, options);
+  return envelope.data;
+}
+
+export async function fetchJsonEnvelope<T>(
+  path: string,
+  options: RequestInit = {}
+): Promise<FetchedEnvelope<T>> {
   const timeoutController = new AbortController();
   const timeoutHandle = setTimeout(() => timeoutController.abort(new TimeoutError()), REQUEST_TIMEOUT_MS);
 
@@ -65,7 +85,7 @@ export async function fetchJson<T>(
       throw new Error(envelope.error?.message || 'Unexpected service envelope error.');
     }
 
-    return envelope.data;
+    return { data: envelope.data, meta: (envelope.meta as ResponseMeta | null | undefined) ?? null };
   } catch (err: unknown) {
     // Timeout aborts carry the TimeoutError reason: rethrow it so callers can
     // distinguish an 8s timeout from an intentional debounce cancellation.

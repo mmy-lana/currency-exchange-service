@@ -12,20 +12,20 @@ interface GuideStep {
 
 const GUIDE_STEPS: GuideStep[] = [
   {
-    title: 'System Architecture & USD Anchor',
-    body: 'The US Dollar acts as the central base currency for all 11 supported fiat currencies. Every cross-rate, such as EUR to JPY, is resolved through the USD anchor in a single triangular pass, so conversions complete in sub-millisecond time without chaining multiple vendor calls.',
+    title: 'How a conversion is calculated',
+    body: 'The rate service quotes rates for 11 currencies through a USD base. Each conversion multiplies your amount by the quoted rate and rounds the result to the target currency\'s minor unit (for example, two decimals for EUR).',
   },
   {
-    title: 'Conversion Engine & Debounce',
-    body: 'Amount input is debounced for 300ms before a conversion request is issued, and any in-flight request is cancelled the moment you keep typing. Press Alt+S anywhere to instantly swap the From and To currencies, and use the copy button to capture the converted result.',
+    title: 'Entering an amount and swapping',
+    body: 'The amount is sent 300 ms after you stop typing, so a request is not sent for every keystroke. Alt+S swaps the two currencies. The copy button copies the converted amount with its currency code.',
   },
   {
-    title: 'Historical Analytics & Touch Scrubbing',
-    body: 'Select the 7D, 30D, 90D, or 1Y timeframe to inspect daily close trajectories. Drag or move your pointer across the chart canvas to scrub individual data points; the chart uses touch-pan-y so vertical page scrolling is never trapped. High, average, and low statistics sit above the trendline.',
+    title: 'Reading the historical chart',
+    body: 'Choose 7D, 30D, 90D or 1Y to see daily closes for the pair. Move the pointer or drag across the chart to read one point; Low, Average and High summarise the selected window.',
   },
   {
-    title: 'Financial Precision & Security',
-    body: 'Rates are computed with exact decimal semantics and string-quantized before transport, eliminating IEEE-754 floating-point drift entirely. Token-bucket rate limiting protects shared capacity so the service stays available and responsive for every client.',
+    title: 'Rates, caching and limits',
+    body: 'Quotes are cached for 120 seconds, so a cached quote can be up to two minutes old; the badge above the result says whether the quote came from the cache and when this page checked it. Requests are rate limited per client, and if the service cannot be reached the app shows an error with a Retry action.',
   },
 ];
 
@@ -100,11 +100,11 @@ export const PlatformGuide: React.FC<PlatformGuideProps> = ({ open, onClose }) =
       <div
         ref={dialogRef}
         onKeyDown={handleTrapKeyDown}
-        className="w-full max-w-md bg-[var(--color-fintech-card)] border border-[var(--color-fintech-border-bright)] rounded-xl shadow-[0_0_40px_var(--color-emerald-glow)] p-5 sm:p-6 flex flex-col gap-4"
+        className="w-full max-w-md bg-[var(--color-fintech-card)] border border-[var(--color-fintech-border-bright)] rounded-xl p-5 sm:p-6 flex flex-col gap-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <span className="text-xs font-mono uppercase tracking-wider text-[var(--color-fintech-text-muted)]">
+          <span className="text-xs text-[var(--color-fintech-text-muted)]">
             Step {stepIndex + 1} of {GUIDE_STEPS.length}
           </span>
           <button
@@ -174,21 +174,3 @@ export const PlatformGuide: React.FC<PlatformGuideProps> = ({ open, onClose }) =
     </div>
   );
 };
-
-const GUIDE_SEEN_KEY = 'fintech-fx:platform-guide-seen';
-
-export function hasSeenPlatformGuide(): boolean {
-  try {
-    return window.localStorage.getItem(GUIDE_SEEN_KEY) === '1';
-  } catch {
-    return true;
-  }
-}
-
-export function markPlatformGuideSeen(): void {
-  try {
-    window.localStorage.setItem(GUIDE_SEEN_KEY, '1');
-  } catch {
-    // Storage unavailable (private mode): guide will simply reappear next visit.
-  }
-}

@@ -25,7 +25,7 @@ export const Button: React.FC<ButtonProps> = ({
 
   const variantStyles = {
     primary:
-      'bg-[var(--color-emerald-primary)] text-black font-semibold hover:bg-[var(--color-emerald-accent)] shadow-[0_0_15px_var(--color-emerald-glow)] active:bg-[var(--color-emerald-deep)]',
+      'bg-[var(--color-emerald-primary)] text-black font-semibold hover:bg-[var(--color-emerald-accent)] active:bg-[var(--color-emerald-deep)]',
     secondary:
       'bg-[var(--color-fintech-card)] text-[var(--color-fintech-text-primary)] border border-[var(--color-fintech-border)] hover:bg-[var(--color-fintech-card-hover)] active:bg-[var(--color-fintech-border)]',
     outline:

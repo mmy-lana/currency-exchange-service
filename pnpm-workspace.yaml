@@ -5,3 +5,7 @@ allowBuilds:
   puppeteer: true
 onlyBuiltDependencies:
   - puppeteer
+overrides:
+  vite: "8.4.6"
+  ws: "8.23.4"
+  zod: "4.6.7"

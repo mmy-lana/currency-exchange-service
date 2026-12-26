@@ -16,7 +16,7 @@ export const InputField: React.FC<InputFieldProps> = ({
 }) => {
   return (
     <div className="flex flex-col gap-1.5 w-full">
-      <label htmlFor={id} className="text-xs font-mono tracking-wider text-[var(--color-fintech-text-secondary)] uppercase">
+      <label htmlFor={id} className="text-xs font-medium text-[var(--color-fintech-text-secondary)]">
         {label}
       </label>
       <div className="relative flex items-center">

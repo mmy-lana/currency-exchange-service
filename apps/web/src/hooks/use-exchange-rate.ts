@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { ConversionResult } from '@currency-exchange/shared-types';
 import { useExchangeStore } from '../store/exchange-store';
-import { fetchJson, TimeoutError } from '../lib/api-client';
+import { fetchJsonEnvelope, TimeoutError } from '../lib/api-client';
 import { INPUT_DEBOUNCE_MS } from '../lib/utils';
 
 // DATA-02: strict positive-decimal pattern; the exact user string is forwarded
@@ -16,6 +16,7 @@ export function useExchangeRate() {
     amount,
     retryNonce,
     setConversionResult,
+    setConversionMeta,
     setIsLoading,
     setErrorMessage,
   } = useExchangeStore();
@@ -26,6 +27,7 @@ export function useExchangeRate() {
     const trimmedAmount = amount.trim();
     if (!trimmedAmount || trimmedAmount === '0' || !AMOUNT_PATTERN.test(trimmedAmount)) {
       setConversionResult(null);
+      setConversionMeta(null);
       setIsLoading(false);
       return;
     }
@@ -41,9 +43,12 @@ export function useExchangeRate() {
 
     const debounceTimer = setTimeout(async () => {
       try {
-        const result = await fetchJson<ConversionResult>(
+        const { data: result, meta } = await fetchJsonEnvelope<ConversionResult>(
           `/v1/convert?from=${fromCurrency}&to=${toCurrency}&amount=${encodeURIComponent(trimmedAmount)}`,
           { signal: controller.signal }
+        );
+        setConversionMeta(
+          meta ? { cached: meta.cached, cacheTtlSeconds: meta.cacheTtlSeconds ?? 0 } : null
         );
         setConversionResult(result);
       } catch (err: unknown) {

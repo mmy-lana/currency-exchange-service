@@ -9,9 +9,9 @@
     "typecheck": "turbo typecheck"
   },
   "devDependencies": {
-    "puppeteer": "latest",
-    "turbo": "latest",
-    "typescript": "latest"
+    "puppeteer": "25.13.0",
+    "turbo": "2.11.7",
+    "typescript": "7.0.2"
   },
   "packageManager": "pnpm@11.22.0"
 }

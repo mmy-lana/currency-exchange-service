@@ -11,6 +11,16 @@ class Settings(BaseSettings):
         "http://localhost:3000",
     ]
     CORS_ORIGIN_REGEX: str = r"^https:\/\/.*\.vercel\.app$"
+    # No route authenticates with cookies or HTTP auth, so credentialed
+    # cross-origin requests grant nothing; off by default (SEC-04).
+    CORS_ALLOW_CREDENTIALS: bool = False
+    # Comma-separated IPs / CIDRs of the reverse proxies in front of this API
+    # (e.g. "10.0.0.0/8,172.16.0.0/12" for a private network, or the proxy's
+    # published egress ranges). Forwarded client-IP headers are honoured ONLY
+    # when the direct socket peer is in this list; otherwise the peer is the
+    # rate-limit identity (SEC-03). Empty by default: safe but coarse behind a
+    # proxy, because every client then shares the proxy's bucket.
+    TRUSTED_PROXIES: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

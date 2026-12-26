@@ -31,7 +31,9 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_origin_regex=settings.CORS_ORIGIN_REGEX,
-    allow_credentials=True,
+    # SEC-04: nothing here authenticates with cookies or HTTP auth, so
+    # credentialed reads would only widen what a foreign origin can do.
+    allow_credentials=settings.CORS_ALLOW_CREDENTIALS,
     allow_methods=["GET", "POST", "OPTIONS", "HEAD"],
     allow_headers=["Content-Type", "Authorization", "X-Requested-With", "X-Client-Timestamp"],
     expose_headers=["X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset"],
@@ -64,12 +66,14 @@ def _origin_is_trusted(origin: str) -> bool:
 def get_cors_headers(request: Request) -> dict:
     origin = request.headers.get("origin")
     if origin and _origin_is_trusted(origin):
-        return {
+        headers = {
             "Access-Control-Allow-Origin": origin,
-            "Access-Control-Allow-Credentials": "true",
             "Access-Control-Allow-Methods": "GET, POST, OPTIONS, HEAD",
             "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Requested-With, X-Client-Timestamp",
         }
+        if settings.CORS_ALLOW_CREDENTIALS:
+            headers["Access-Control-Allow-Credentials"] = "true"
+        return headers
     # No origin header (server-to-server or curl) or untrusted origin: omit
     # CORS headers entirely rather than reflecting an unvalidated value.
     return {}
@@ -146,31 +150,80 @@ def _error_response(request: Request, status: int, code: str, message: str, head
     )
 
 
-def get_client_ip(request: Request) -> str:
-    """SEC-03: resolve the real client IP behind reverse proxies.
+def _parse_ip(value: str | None) -> str | None:
+    """Return the canonical form of an IP literal, or None."""
+    if not value:
+        return None
+    try:
+        return str(ipaddress.ip_address(value.strip().strip("[]")))
+    except ValueError:
+        return None
 
-    Priority: CF-Connecting-IP (Cloudflare edge), then the leftmost entry of
-    X-Forwarded-For (the originating client, unmanipulated by intermediaries),
-    then the direct socket peer. Every candidate is validated as a well-formed
-    IPv4 or IPv6 literal; malformed or missing values fall back safely so a
-    hostile header can never poison the limiter key.
+
+def _trusted_proxy_networks() -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    """Networks listed in `TRUSTED_PROXIES` (comma-separated IPs / CIDRs).
+
+    Read on every call rather than cached so a test (or an operator reloading
+    the process with another env) sees the current value; the list is tiny.
     """
-    candidates = []
-    cf_ip = request.headers.get("cf-connecting-ip")
-    if cf_ip:
-        candidates.append(cf_ip.strip())
+    networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
+    for part in (settings.TRUSTED_PROXIES or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(part, strict=False))
+        except ValueError:
+            logger.warning("TRUSTED_PROXIES entry %r is not an IP or CIDR; ignored", part)
+    return networks
+
+
+def _peer_is_trusted_proxy(peer: str | None) -> bool:
+    peer_ip = _parse_ip(peer)
+    if peer_ip is None:
+        return False
+    address = ipaddress.ip_address(peer_ip)
+    return any(address in network for network in _trusted_proxy_networks())
+
+
+def get_client_ip(request: Request) -> str:
+    """SEC-03: the identity the rate limiter keys on.
+
+    A caller-supplied header is never an identity on its own. `CF-Connecting-IP`
+    and `X-Forwarded-For` are only honoured when the direct socket peer is a
+    trusted proxy (an address or CIDR in `TRUSTED_PROXIES`); otherwise the
+    socket peer is the identity. The previous version preferred those headers
+    from anyone, so a caller could rotate `CF-Connecting-IP` on every request
+    and receive a fresh quota each time (the limiter measured nothing).
+
+    When the peer *is* trusted, the X-Forwarded-For chain is walked from the
+    right, stopping at the first address that is not another trusted proxy —
+    that is the client the outermost trusted hop actually saw. `CF-Connecting-IP`
+    is only consulted if it parses, and still only from a trusted peer.
+    """
+    peer = request.client.host if request.client else None
+    peer_ip = _parse_ip(peer)
+
+    if not _peer_is_trusted_proxy(peer):
+        # No trusted proxy in front of us: the socket peer is the only thing
+        # the caller cannot choose.
+        return peer_ip or "unknown"
+
+    cf_ip = _parse_ip(request.headers.get("cf-connecting-ip"))
+    if cf_ip is not None:
+        return cf_ip
+
     forwarded_for = request.headers.get("x-forwarded-for")
     if forwarded_for:
-        candidates.append(forwarded_for.split(",")[0].strip())
-    if request.client and request.client.host:
-        candidates.append(request.client.host)
+        for candidate in reversed([part.strip() for part in forwarded_for.split(",") if part.strip()]):
+            candidate_ip = _parse_ip(candidate)
+            if candidate_ip is None:
+                continue
+            if _peer_is_trusted_proxy(candidate_ip):
+                continue
+            return candidate_ip
 
-    for candidate in candidates:
-        try:
-            return str(ipaddress.ip_address(candidate))
-        except ValueError:
-            continue
-    return "127.0.0.1"
+    return peer_ip or "unknown"
 
 
 @app.middleware("http")

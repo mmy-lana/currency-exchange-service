@@ -12,18 +12,18 @@
   "dependencies": {
     "@currency-exchange/shared-types": "workspace:*",
     "@currency-exchange/ui-tokens": "workspace:*",
-    "react": "latest",
-    "react-dom": "latest",
-    "zustand": "latest"
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "zustand": "5.0.15"
   },
   "devDependencies": {
     "@currency-exchange/tsconfig": "workspace:*",
-    "@tailwindcss/vite": "latest",
-    "@types/react": "latest",
-    "@types/react-dom": "latest",
-    "@vitejs/plugin-react": "latest",
-    "tailwindcss": "latest",
-    "typescript": "latest",
-    "vite": "latest"
+    "@tailwindcss/vite": "4.3.3",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.2",
+    "tailwindcss": "4.3.3",
+    "typescript": "7.0.2",
+    "vite": "8.4.6"
   }
 }

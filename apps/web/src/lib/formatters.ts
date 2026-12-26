@@ -46,6 +46,15 @@ export function formatRate(quantized: string, places = 6): string {
   return value.toFixed(places);
 }
 
+/** `HH:mm:ss` in the viewer's locale time — used to say when a rate was fetched. */
+export function formatClock(timestampMs: number): string {
+  return new Date(timestampMs).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
 export function formatRelativeAge(timestampMs: number, nowMs: number = Date.now()): string {
   const ageSeconds = Math.max(0, Math.round((nowMs - timestampMs) / 1000));
   if (ageSeconds < 60) {

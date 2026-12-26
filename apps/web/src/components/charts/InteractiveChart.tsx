@@ -4,9 +4,11 @@ import { HistoricalRatePoint } from '@currency-exchange/shared-types';
 export interface InteractiveChartProps {
   points: HistoricalRatePoint[];
   height?: number;
+  /** Accessible summary prefix, e.g. "USD/EUR exchange rate over 30D". */
+  description?: string;
 }
 
-export const InteractiveChart: React.FC<InteractiveChartProps> = ({ points, height = 280 }) => {
+export const InteractiveChart: React.FC<InteractiveChartProps> = ({ points, height = 280, description }) => {
   const [activePoint, setActivePoint] = useState<HistoricalRatePoint | null>(null);
   const rawId = useId();
   const filterId = rawId.replace(/:/g, '');
@@ -23,22 +25,37 @@ export const InteractiveChart: React.FC<InteractiveChartProps> = ({ points, heig
   const min = Math.min(...rates);
   const max = Math.max(...rates);
   const range = max - min === 0 ? 1 : max - min;
-  const paddingX = 16;
-  const paddingY = 24;
+  // Room for the rate labels on the left and the date labels under the plot.
+  const padLeft = 46;
+  const padRight = 10;
+  const padTop = 12;
+  const padBottom = 24;
   const viewBoxWidth = 600;
   const viewBoxHeight = height;
+  const plotBottom = viewBoxHeight - padBottom;
+  const plotLeft = padLeft;
+  const plotRight = viewBoxWidth - padRight;
+  // Middle tick for the rate axis, between the max and the min.
+  const mid = min + range / 2;
 
   const coordinates = points.map((p, idx) => {
-    const x = (idx / (points.length - 1)) * (viewBoxWidth - paddingX * 2) + paddingX;
-    const y = viewBoxHeight - paddingY - ((p.rate - min) / range) * (viewBoxHeight - paddingY * 2);
+    const x = (idx / Math.max(1, points.length - 1)) * (plotRight - plotLeft) + plotLeft;
+    const y = plotBottom - ((p.rate - min) / range) * (plotBottom - padTop);
     return { x, y, point: p };
   });
 
+  const firstDate = points[0].date;
+  const lastDate = points[points.length - 1].date;
+
   const polylinePoints = coordinates.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
 
-  const areaPath = `M ${coordinates[0].x.toFixed(1)},${viewBoxHeight.toFixed(1)} ` +
+  // The chart is a pointer/keyboard read-out of the same series; give screen
+  // readers the summary instead of an unlabelled graphic.
+  const chartSummary = `${description ?? 'Historical exchange rate'} — low ${min.toFixed(4)}, high ${max.toFixed(4)}, latest ${points[points.length - 1].rate.toFixed(4)}`;
+
+  const areaPath = `M ${coordinates[0].x.toFixed(1)},${plotBottom.toFixed(1)} ` +
     coordinates.map((c) => `L ${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ') +
-    ` L ${coordinates[coordinates.length - 1].x.toFixed(1)},${viewBoxHeight.toFixed(1)} Z`;
+    ` L ${coordinates[coordinates.length - 1].x.toFixed(1)},${plotBottom.toFixed(1)} Z`;
 
   const handleTouchOrMove = (clientX: number, rect: DOMRect) => {
     const relativeX = clientX - rect.left;
@@ -79,6 +96,8 @@ export const InteractiveChart: React.FC<InteractiveChartProps> = ({ points, heig
           viewBox={`0 0 ${viewBoxWidth} ${viewBoxHeight}`}
           className="w-full overflow-visible"
           style={{ height: 'auto', maxHeight: height }}
+          role="img"
+          aria-label={chartSummary}
         >
           <defs>
             <linearGradient id={`gradient-${filterId}`} x1="0" y1="0" x2="0" y2="1">
@@ -86,6 +105,41 @@ export const InteractiveChart: React.FC<InteractiveChartProps> = ({ points, heig
               <stop offset="100%" stopColor="var(--color-emerald-primary)" stopOpacity="0.0" />
             </linearGradient>
           </defs>
+
+          {/* Rate axis: max, midpoint and min of the window, plus a baseline. */}
+          <g
+            fill="var(--color-fintech-text-secondary)"
+            fontFamily="Inter, system-ui, sans-serif"
+            fontSize="11"
+            aria-hidden="true"
+          >
+            <text x="0" y={padTop + 4} dominantBaseline="middle">
+              {max.toFixed(4)}
+            </text>
+            <text x="0" y={(padTop + plotBottom) / 2 + 4} dominantBaseline="middle">
+              {mid.toFixed(4)}
+            </text>
+            <text x="0" y={plotBottom + 4} dominantBaseline="middle">
+              {min.toFixed(4)}
+            </text>
+          </g>
+          <line
+            x1={plotLeft}
+            y1={plotBottom}
+            x2={plotRight}
+            y2={plotBottom}
+            stroke="var(--color-fintech-border)"
+            strokeWidth="1"
+          />
+          <line
+            x1={plotLeft}
+            y1={(padTop + plotBottom) / 2}
+            x2={plotRight}
+            y2={(padTop + plotBottom) / 2}
+            stroke="var(--color-fintech-border)"
+            strokeWidth="1"
+            strokeDasharray="3 4"
+          />
 
           <path d={areaPath} fill={`url(#gradient-${filterId})`} />
 
@@ -125,6 +179,20 @@ export const InteractiveChart: React.FC<InteractiveChartProps> = ({ points, heig
               );
             })()
           )}
+          {/* Date axis: start and end of the selected window. */}
+          <g
+            fill="var(--color-fintech-text-secondary)"
+            fontFamily="Inter, system-ui, sans-serif"
+            fontSize="11"
+            aria-hidden="true"
+          >
+            <text x={plotLeft} y={viewBoxHeight - 6}>
+              {firstDate}
+            </text>
+            <text x={plotRight} y={viewBoxHeight - 6} textAnchor="end">
+              {lastDate}
+            </text>
+          </g>
         </svg>
       </div>
     </div>

@@ -9,6 +9,8 @@ interface ExchangeStoreState {
   isLoading: boolean;
   errorMessage: string | null;
   lastUpdated: number | null;
+  /** Freshness metadata of the last quote: cache hit and its TTL. */
+  conversionMeta: { cached: boolean; cacheTtlSeconds: number } | null;
   retryNonce: number;
   setFromCurrency: (currency: SupportedCurrency) => void;
   setToCurrency: (currency: SupportedCurrency) => void;
@@ -17,6 +19,7 @@ interface ExchangeStoreState {
   setConversionResult: (result: ConversionResult | null) => void;
   setIsLoading: (loading: boolean) => void;
   setErrorMessage: (msg: string | null) => void;
+  setConversionMeta: (meta: { cached: boolean; cacheTtlSeconds: number } | null) => void;
   requestRetry: () => void;
 }
 
@@ -28,6 +31,7 @@ export const useExchangeStore = create<ExchangeStoreState>((set, get) => ({
   isLoading: false,
   errorMessage: null,
   lastUpdated: null,
+  conversionMeta: null,
   retryNonce: 0,
 
   setFromCurrency: (fromCurrency) => {
@@ -53,6 +57,7 @@ export const useExchangeStore = create<ExchangeStoreState>((set, get) => ({
       fromCurrency: state.toCurrency,
       toCurrency: state.fromCurrency,
       conversionResult: null,
+      conversionMeta: null,
       errorMessage: null,
     })),
 
@@ -62,6 +67,8 @@ export const useExchangeStore = create<ExchangeStoreState>((set, get) => ({
       lastUpdated: conversionResult ? conversionResult.timestamp : null,
       errorMessage: null,
     }),
+
+  setConversionMeta: (conversionMeta) => set({ conversionMeta }),
 
   setIsLoading: (isLoading) => set({ isLoading }),
   setErrorMessage: (errorMessage) => set({ errorMessage, isLoading: false }),
