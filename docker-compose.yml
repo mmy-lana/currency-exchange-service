@@ -24,7 +24,7 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - API_V1_PREFIX=/v1
       - PROJECT_NAME=Currency & Exchange Microservice
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --no-proxy-headers
     volumes:
       - ./apps/api/app:/app/app
     healthcheck:
